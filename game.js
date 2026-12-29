@@ -525,6 +525,7 @@
     mode: "start", // start | transition | playing | paused | gameover | victory
     levelIndex: 0,
     score: 0,
+    timeLeft: 75,
     totalDeaths: 0,
     startTime: 0,
     map: null,
@@ -614,6 +615,7 @@
     }
     state.keysCollected = 0;
     state.keysTotal = generated.def.keys;
+    state.timeLeft = 75 + index * 10;
     state.damageFlash = 0;
 
     updateHud();
@@ -680,6 +682,14 @@
     if (p.invulnTimer > 0) p.invulnTimer -= dt;
     if (p.teleportCooldown > 0) p.teleportCooldown -= dt;
     if (state.damageFlash > 0) state.damageFlash = Math.max(0, state.damageFlash - dt * 2.5);
+
+    // Per-level countdown timer
+    state.timeLeft = Math.max(0, state.timeLeft - dt);
+    if (state.timeLeft <= 0) {
+      audio.hurt();
+      showGameOver(`Time expired in ${LEVEL_DEFS[state.levelIndex].name}.`);
+      return;
+    }
 
     // Player movement input
     let mx = 0;
@@ -1138,7 +1148,7 @@
     barBat.style.width = `${(state.player.battery / state.player.maxBattery) * 100}%`;
     barStm.style.width = `${(state.player.stamina / state.player.maxStamina) * 100}%`;
     if (hudScore) hudScore.textContent = state.score;
-    if (hudTimer && state.startTime) hudTimer.textContent = formatTime(performance.now() - state.startTime);
+    if (hudTimer) hudTimer.textContent = formatTime(state.timeLeft * 1000);
     if (hudStatus) {
       const anyAlerted = state.enemies.some((e) => e.alerted);
       hudStatus.textContent = anyAlerted ? "DANGER!" : "STEALTH";
