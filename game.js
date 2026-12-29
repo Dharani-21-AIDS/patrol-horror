@@ -1,0 +1,821 @@
+(() => {
+  "use strict";
+
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+
+  // UI Elements
+  const hud = document.getElementById("hud");
+  const hudLevel = document.getElementById("hud-level");
+  const hudLocation = document.getElementById("hud-location");
+  const hudObjective = document.getElementById("hud-objective");
+  const barHp = document.getElementById("bar-hp");
+  const barBat = document.getElementById("bar-bat");
+  const barStm = document.getElementById("bar-stm");
+  const btnMute = document.getElementById("btn-mute");
+
+  const screens = {
+    start: document.getElementById("screen-start"),
+    level: document.getElementById("screen-level"),
+    pause: document.getElementById("screen-pause"),
+    gameover: document.getElementById("screen-gameover"),
+    victory: document.getElementById("screen-victory"),
+  };
+
+  const transitionTag = document.getElementById("transition-tag");
+  const transitionTitle = document.getElementById("transition-title");
+  const transitionDesc = document.getElementById("transition-desc");
+  const gameoverReason = document.getElementById("gameover-reason");
+  const victoryStats = document.getElementById("victory-stats");
+
+  // =========================================================================
+  // 1. PROCEDURAL WEB AUDIO ENGINE
+  // =========================================================================
+  class AudioEngine {
+    constructor() {
+      this.ctx = null;
+      this.muted = false;
+      this.lastHeartbeat = 0;
+    }
+
+    init() {
+      if (!this.ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) this.ctx = new AudioCtx();
+      }
+      if (this.ctx && this.ctx.state === "suspended") {
+        this.ctx.resume();
+      }
+    }
+
+    toggleMute() {
+      this.muted = !this.muted;
+      btnMute.textContent = this.muted ? "🔇" : "🔊";
+    }
+
+    playTone(freq, duration, type = "sine", volume = 0.12, slideTo = null) {
+      if (this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      if (slideTo) {
+        osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+      }
+      gain.gain.setValueAtTime(volume, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + duration);
+    }
+
+    click() {
+      this.playTone(620, 0.05, "square", 0.06, 280);
+    }
+
+    pickupKeycard() {
+      this.playTone(520, 0.12, "triangle", 0.12, 880);
+      setTimeout(() => this.playTone(880, 0.16, "triangle", 0.1, 1180), 80);
+    }
+
+    pickupItem() {
+      this.playTone(360, 0.1, "sine", 0.1, 580);
+    }
+
+    hurt() {
+      this.playTone(130, 0.28, "sawtooth", 0.22, 48);
+    }
+
+    levelClear() {
+      this.playTone(440, 0.14, "triangle", 0.12, 660);
+      setTimeout(() => this.playTone(660, 0.22, "triangle", 0.12, 880), 120);
+    }
+
+    heartbeat(nowMs, intensity) {
+      if (this.muted || !this.ctx || intensity <= 0) return;
+      const interval = Math.max(320, 950 - intensity * 600);
+      if (nowMs - this.lastHeartbeat > interval) {
+        this.lastHeartbeat = nowMs;
+        this.playTone(58, 0.12, "sine", 0.08 + intensity * 0.12, 38);
+      }
+    }
+  }
+
+  const audio = new AudioEngine();
+
+  // =========================================================================
+  // 2. 15-LEVEL CAMPAIGN DEFINITIONS
+  // =========================================================================
+  const LEVEL_DEFS = [
+    { name: "SECTOR 01 — LOBBY", desc: "Routine sweep. Power is out. Find the keycard and reach the exit.", cols: 19, rows: 13, keys: 1, bats: 2, meds: 1, enemies: ["stalker"] },
+    { name: "SECTOR 02 — RECEPTION", desc: "Scratching behind the desk. Keep your beam steady.", cols: 19, rows: 13, keys: 2, bats: 2, meds: 1, enemies: ["stalker", "stalker"] },
+    { name: "SECTOR 03 — EAST WING", desc: "Long corridors. Sprinting will draw them to you.", cols: 21, rows: 13, keys: 2, bats: 2, meds: 1, enemies: ["stalker", "crawler"] },
+    { name: "SECTOR 04 — RECORDS ROOM", desc: "Tight aisles between filing cabinets.", cols: 21, rows: 15, keys: 3, bats: 2, meds: 1, enemies: ["stalker", "stalker", "crawler"] },
+    { name: "SECTOR 05 — BASEMENT", desc: "Damp concrete. Watch your battery.", cols: 23, rows: 15, keys: 3, bats: 3, meds: 2, enemies: ["stalker", "crawler", "crawler"] },
+    { name: "SECTOR 06 — BOILER ROOM", desc: "Something fast lurks near the pipes.", cols: 23, rows: 15, keys: 3, bats: 2, meds: 1, enemies: ["crawler", "crawler", "watcher"] },
+    { name: "SECTOR 07 — MORGUE", desc: "Cold air. The Watchers spot you from afar.", cols: 25, rows: 15, keys: 3, bats: 3, meds: 2, enemies: ["stalker", "watcher", "crawler"] },
+    { name: "SECTOR 08 — LABS", desc: "Broken glass and flickering emergency lights.", cols: 25, rows: 17, keys: 4, bats: 3, meds: 2, enemies: ["stalker", "stalker", "watcher", "crawler"] },
+    { name: "SECTOR 09 — CONTAINMENT", desc: "Multiple breaches reported on this floor.", cols: 27, rows: 17, keys: 4, bats: 3, meds: 2, enemies: ["stalker", "crawler", "crawler", "watcher"] },
+    { name: "SECTOR 10 — SERVER VAULT", desc: "Darkness is absolute. Conserve every percent of charge.", cols: 27, rows: 17, keys: 4, bats: 3, meds: 2, enemies: ["stalker", "watcher", "watcher", "crawler"] },
+    { name: "SECTOR 11 — SUB-LEVEL B", desc: "They are hunting in packs now.", cols: 29, rows: 19, keys: 4, bats: 3, meds: 2, enemies: ["stalker", "stalker", "crawler", "crawler", "watcher"] },
+    { name: "SECTOR 12 — CRYPT", desc: "No backup is coming. Keep moving.", cols: 29, rows: 19, keys: 5, bats: 4, meds: 2, enemies: ["stalker", "crawler", "crawler", "watcher", "watcher"] },
+    { name: "SECTOR 13 — REACTOR", desc: "High alert. Every corner hides a threat.", cols: 31, rows: 19, keys: 5, bats: 4, meds: 3, enemies: ["stalker", "stalker", "crawler", "crawler", "watcher", "watcher"] },
+    { name: "SECTOR 14 — THE CORE", desc: "Almost out. Grab the override cards.", cols: 31, rows: 21, keys: 5, bats: 4, meds: 3, enemies: ["stalker", "stalker", "crawler", "crawler", "crawler", "watcher", "watcher"] },
+    { name: "SECTOR 15 — FINAL ESCAPE", desc: "Last floor. Unlock the surface door and survive!", cols: 33, rows: 21, keys: 6, bats: 5, meds: 3, enemies: ["stalker", "stalker", "stalker", "crawler", "crawler", "watcher", "watcher"] },
+  ];
+
+  // =========================================================================
+  // 3. DETERMINISTIC MAZE / FACILITY GENERATOR
+  // =========================================================================
+  function createRng(seed) {
+    let s = seed >>> 0;
+    return () => {
+      s = (s * 1664525 + 1013904223) >>> 0;
+      return s / 4294967296;
+    };
+  }
+
+  function generateLevelMap(levelIndex) {
+    const def = LEVEL_DEFS[levelIndex];
+    const cols = def.cols;
+    const rows = def.rows;
+    const rng = createRng((levelIndex + 1) * 9187 + 1337);
+
+    // 1 = wall, 0 = floor
+    const grid = Array.from({ length: rows }, () => Array(cols).fill(1));
+
+    // Carve maze using randomized DFS on odd cells
+    const stack = [[1, 1]];
+    grid[1][1] = 0;
+
+    const dirs = [
+      [0, -2],
+      [2, 0],
+      [0, 2],
+      [-2, 0],
+    ];
+
+    while (stack.length > 0) {
+      const [cx, cy] = stack[stack.length - 1];
+      const neighbors = [];
+      for (const [dx, dy] of dirs) {
+        const nx = cx + dx;
+        const ny = cy + dy;
+        if (nx > 0 && nx < cols - 1 && ny > 0 && ny < rows - 1 && grid[ny][nx] === 1) {
+          neighbors.push([nx, ny, cx + dx / 2, cy + dy / 2]);
+        }
+      }
+      if (neighbors.length === 0) {
+        stack.pop();
+      } else {
+        const pick = neighbors[Math.floor(rng() * neighbors.length)];
+        grid[pick[3]][pick[2]] = 0;
+        grid[pick[1]][pick[0]] = 0;
+        stack.push([pick[0], pick[1]]);
+      }
+    }
+
+    // Add extra loops/doorways so the player can outmaneuver enemies
+    const extraOpenings = Math.floor((cols * rows) * 0.08);
+    for (let i = 0; i < extraOpenings; i++) {
+      const rx = 1 + Math.floor(rng() * (cols - 2));
+      const ry = 1 + Math.floor(rng() * (rows - 2));
+      if (grid[ry][rx] === 1) {
+        const horiz = grid[ry][rx - 1] === 0 && grid[ry][rx + 1] === 0;
+        const vert = grid[ry - 1][rx] === 0 && grid[ry + 1][rx] === 0;
+        if (horiz || vert) {
+          grid[ry][rx] = 0;
+        }
+      }
+    }
+
+    // Collect all open floor tiles
+    const floors = [];
+    for (let y = 1; y < rows - 1; y++) {
+      for (let x = 1; x < cols - 1; x++) {
+        if (grid[y][x] === 0) floors.push({ x, y });
+      }
+    }
+
+    // Player starts at (1, 1); Exit is at the furthest open tile
+    const exitTile = floors.reduce((best, t) => {
+      const d = Math.hypot(t.x - 1, t.y - 1);
+      return d > best.d ? { ...t, d } : best;
+    }, { x: cols - 2, y: rows - 2, d: -1 });
+
+    // Helper to pick a random floor tile away from player start
+    const used = new Set([`1,1`, `${exitTile.x},${exitTile.y}`]);
+    const pickFloor = (minDist = 4) => {
+      for (let tries = 0; tries < 200; tries++) {
+        const t = floors[Math.floor(rng() * floors.length)];
+        const key = `${t.x},${t.y}`;
+        if (!used.has(key) && Math.hypot(t.x - 1, t.y - 1) >= minDist) {
+          used.add(key);
+          return t;
+        }
+      }
+      const fallback = floors.find((t) => !used.has(`${t.x},${t.y}`)) || { x: 2, y: 1 };
+      used.add(`${fallback.x},${fallback.y}`);
+      return fallback;
+    };
+
+    const items = [];
+    for (let i = 0; i < def.keys; i++) {
+      const t = pickFloor(5);
+      items.push({ type: "keycard", gx: t.x, gy: t.y, collected: false });
+    }
+    for (let i = 0; i < def.bats; i++) {
+      const t = pickFloor(3);
+      items.push({ type: "battery", gx: t.x, gy: t.y, collected: false });
+    }
+    for (let i = 0; i < def.meds; i++) {
+      const t = pickFloor(4);
+      items.push({ type: "medkit", gx: t.x, gy: t.y, collected: false });
+    }
+
+    const enemies = def.enemies.map((etype) => {
+      const t = pickFloor(7);
+      return { type: etype, gx: t.x, gy: t.y };
+    });
+
+    return { grid, cols, rows, exitTile, items, enemies, def };
+  }
+
+  // =========================================================================
+  // 4. GAME STATE & ENTITIES
+  // =========================================================================
+  const TILE = 48;
+
+  const state = {
+    mode: "start", // start | transition | playing | paused | gameover | victory
+    levelIndex: 0,
+    totalDeaths: 0,
+    startTime: 0,
+    map: null,
+    player: null,
+    enemies: [],
+    items: [],
+    keysCollected: 0,
+    keysTotal: 0,
+    camera: { x: 0, y: 0 },
+    keys: {},
+    mouse: { x: canvas.width / 2, y: canvas.height / 2 },
+    lastTime: 0,
+    damageFlash: 0,
+  };
+
+  function createPlayer() {
+    return {
+      x: 1.5 * TILE,
+      y: 1.5 * TILE,
+      radius: 13,
+      angle: 0,
+      hp: 100,
+      maxHp: 100,
+      battery: 100,
+      maxBattery: 100,
+      stamina: 100,
+      maxStamina: 100,
+      flashlightOn: true,
+      sprinting: false,
+      invulnTimer: 0,
+    };
+  }
+
+  function createEnemy(spawn, levelIndex) {
+    const speedScale = 1 + levelIndex * 0.03;
+    const configs = {
+      stalker: { speed: 88 * speedScale, radius: 14, sight: 230, color: "#d9383a", damage: 28 },
+      crawler: { speed: 122 * speedScale, radius: 11, sight: 185, color: "#e67e22", damage: 20 },
+      watcher: { speed: 74 * speedScale, radius: 15, sight: 310, color: "#a855f7", damage: 34 },
+    };
+    const cfg = configs[spawn.type] || configs.stalker;
+    return {
+      type: spawn.type,
+      x: (spawn.gx + 0.5) * TILE,
+      y: (spawn.gy + 0.5) * TILE,
+      radius: cfg.radius,
+      speed: cfg.speed,
+      sight: cfg.sight,
+      color: cfg.color,
+      damage: cfg.damage,
+      angle: Math.random() * Math.PI * 2,
+      patrolTimer: 0,
+      alerted: false,
+    };
+  }
+
+  function loadLevel(index) {
+    state.levelIndex = index;
+    const generated = generateLevelMap(index);
+    state.map = generated;
+    state.player = createPlayer();
+    state.items = generated.items.map((it) => ({
+      ...it,
+      x: (it.gx + 0.5) * TILE,
+      y: (it.gy + 0.5) * TILE,
+    }));
+    state.enemies = generated.enemies.map((e) => createEnemy(e, index));
+    state.keysCollected = 0;
+    state.keysTotal = generated.def.keys;
+    state.damageFlash = 0;
+
+    updateHud();
+  }
+
+  // =========================================================================
+  // 5. COLLISION & LINE-OF-SIGHT HELPERS
+  // =========================================================================
+  function isWallAt(px, py) {
+    const gx = Math.floor(px / TILE);
+    const gy = Math.floor(py / TILE);
+    if (gy < 0 || gy >= state.map.rows || gx < 0 || gx >= state.map.cols) return true;
+    return state.map.grid[gy][gx] === 1;
+  }
+
+  function moveWithCollision(entity, dx, dy) {
+    const r = entity.radius;
+    // X axis
+    const nx = entity.x + dx;
+    if (
+      !isWallAt(nx - r, entity.y - r) &&
+      !isWallAt(nx + r, entity.y - r) &&
+      !isWallAt(nx - r, entity.y + r) &&
+      !isWallAt(nx + r, entity.y + r)
+    ) {
+      entity.x = nx;
+    }
+    // Y axis
+    const ny = entity.y + dy;
+    if (
+      !isWallAt(entity.x - r, ny - r) &&
+      !isWallAt(entity.x + r, ny - r) &&
+      !isWallAt(entity.x - r, ny + r) &&
+      !isWallAt(entity.x + r, ny + r)
+    ) {
+      entity.y = ny;
+    }
+  }
+
+  function hasLineOfSight(x1, y1, x2, y2) {
+    const dist = Math.hypot(x2 - x1, y2 - y1);
+    const steps = Math.ceil(dist / 16);
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      if (isWallAt(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  // =========================================================================
+  // 6. UPDATE LOOP
+  // =========================================================================
+  function update(dt, nowMs) {
+    if (state.mode !== "playing") return;
+
+    const p = state.player;
+    if (p.invulnTimer > 0) p.invulnTimer -= dt;
+    if (state.damageFlash > 0) state.damageFlash = Math.max(0, state.damageFlash - dt * 2.5);
+
+    // Player movement input
+    let mx = 0;
+    let my = 0;
+    if (state.keys["KeyW"] || state.keys["ArrowUp"]) my -= 1;
+    if (state.keys["KeyS"] || state.keys["ArrowDown"]) my += 1;
+    if (state.keys["KeyA"] || state.keys["ArrowLeft"]) mx -= 1;
+    if (state.keys["KeyD"] || state.keys["ArrowRight"]) mx += 1;
+
+    const moving = mx !== 0 || my !== 0;
+    const wantsSprint = state.keys["ShiftLeft"] || state.keys["ShiftRight"];
+    p.sprinting = moving && wantsSprint && p.stamina > 2;
+
+    if (p.sprinting) {
+      p.stamina = Math.max(0, p.stamina - 34 * dt);
+    } else {
+      p.stamina = Math.min(p.maxStamina, p.stamina + 20 * dt);
+    }
+
+    if (moving) {
+      const len = Math.hypot(mx, my);
+      const speed = p.sprinting ? 215 : 138;
+      moveWithCollision(p, (mx / len) * speed * dt, (my / len) * speed * dt);
+    }
+
+    // Flashlight battery
+    if (p.flashlightOn) {
+      p.battery = Math.max(0, p.battery - 3.2 * dt);
+      if (p.battery <= 0) {
+        p.flashlightOn = false;
+        audio.click();
+      }
+    }
+
+    // Aim angle toward mouse in world space
+    const worldMouseX = state.mouse.x + state.camera.x;
+    const worldMouseY = state.mouse.y + state.camera.y;
+    p.angle = Math.atan2(worldMouseY - p.y, worldMouseX - p.x);
+
+    // Camera follow
+    const mapW = state.map.cols * TILE;
+    const mapH = state.map.rows * TILE;
+    state.camera.x = Math.max(0, Math.min(mapW - canvas.width, p.x - canvas.width / 2));
+    state.camera.y = Math.max(0, Math.min(mapH - canvas.height, p.y - canvas.height / 2));
+
+    // Item pickups
+    for (const item of state.items) {
+      if (item.collected) continue;
+      if (Math.hypot(p.x - item.x, p.y - item.y) < p.radius + 14) {
+        item.collected = true;
+        if (item.type === "keycard") {
+          state.keysCollected += 1;
+          audio.pickupKeycard();
+        } else if (item.type === "battery") {
+          p.battery = Math.min(p.maxBattery, p.battery + 45);
+          audio.pickupItem();
+        } else if (item.type === "medkit") {
+          p.hp = Math.min(p.maxHp, p.hp + 35);
+          audio.pickupItem();
+        }
+        updateHud();
+      }
+    }
+
+    // Exit door check
+    const exitX = (state.map.exitTile.x + 0.5) * TILE;
+    const exitY = (state.map.exitTile.y + 0.5) * TILE;
+    if (
+      state.keysCollected >= state.keysTotal &&
+      Math.hypot(p.x - exitX, p.y - exitY) < p.radius + 18
+    ) {
+      audio.levelClear();
+      if (state.levelIndex + 1 >= LEVEL_DEFS.length) {
+        showVictory();
+      } else {
+        showLevelTransition(state.levelIndex + 1);
+      }
+      return;
+    }
+
+    // Enemy AI
+    let closestEnemyDist = Infinity;
+    for (const e of state.enemies) {
+      const dist = Math.hypot(p.x - e.x, p.y - e.y);
+      if (dist < closestEnemyDist) closestEnemyDist = dist;
+
+      const noiseRadius = p.sprinting ? 260 : 75;
+      const canSee = dist < e.sight && hasLineOfSight(e.x, e.y, p.x, p.y);
+      const canHear = dist < noiseRadius;
+
+      e.alerted = canSee || canHear;
+
+      if (e.alerted) {
+        e.angle = Math.atan2(p.y - e.y, p.x - e.x);
+        moveWithCollision(
+          e,
+          Math.cos(e.angle) * e.speed * dt,
+          Math.sin(e.angle) * e.speed * dt
+        );
+      } else {
+        e.patrolTimer -= dt;
+        if (e.patrolTimer <= 0) {
+          e.angle += (Math.random() - 0.5) * 2.4;
+          e.patrolTimer = 1.2 + Math.random() * 1.8;
+        }
+        const prevX = e.x;
+        const prevY = e.y;
+        moveWithCollision(
+          e,
+          Math.cos(e.angle) * (e.speed * 0.45) * dt,
+          Math.sin(e.angle) * (e.speed * 0.45) * dt
+        );
+        if (Math.hypot(e.x - prevX, e.y - prevY) < 0.2) {
+          e.angle += Math.PI * 0.75;
+        }
+      }
+
+      // Damage player on contact
+      if (dist < p.radius + e.radius && p.invulnTimer <= 0) {
+        p.hp = Math.max(0, p.hp - e.damage);
+        p.invulnTimer = 1.0;
+        state.damageFlash = 1.0;
+        audio.hurt();
+        updateHud();
+        if (p.hp <= 0) {
+          showGameOver(`Eliminated by a ${e.type.toUpperCase()} in ${LEVEL_DEFS[state.levelIndex].name}.`);
+          return;
+        }
+      }
+    }
+
+    // Heartbeat audio when enemy is close
+    if (closestEnemyDist < 260) {
+      audio.heartbeat(nowMs, 1 - closestEnemyDist / 260);
+    }
+
+    updateHudBars();
+  }
+
+  // =========================================================================
+  // 7. RENDERING
+  // =========================================================================
+  function render() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (!state.map || !state.player) return;
+
+    const cam = state.camera;
+    const p = state.player;
+
+    ctx.save();
+    ctx.translate(-cam.x, -cam.y);
+
+    // Draw visible tiles
+    const startCol = Math.max(0, Math.floor(cam.x / TILE));
+    const endCol = Math.min(state.map.cols - 1, Math.ceil((cam.x + canvas.width) / TILE));
+    const startRow = Math.max(0, Math.floor(cam.y / TILE));
+    const endRow = Math.min(state.map.rows - 1, Math.ceil((cam.y + canvas.height) / TILE));
+
+    for (let y = startRow; y <= endRow; y++) {
+      for (let x = startCol; x <= endCol; x++) {
+        const px = x * TILE;
+        const py = y * TILE;
+        if (state.map.grid[y][x] === 1) {
+          ctx.fillStyle = "#141824";
+          ctx.fillRect(px, py, TILE, TILE);
+          ctx.strokeStyle = "#1e2436";
+          ctx.strokeRect(px + 0.5, py + 0.5, TILE - 1, TILE - 1);
+        } else {
+          ctx.fillStyle = (x + y) % 2 === 0 ? "#0c0f16" : "#0e121a";
+          ctx.fillRect(px, py, TILE, TILE);
+        }
+      }
+    }
+
+    // Draw Exit Door
+    const exitX = state.map.exitTile.x * TILE;
+    const exitY = state.map.exitTile.y * TILE;
+    const exitUnlocked = state.keysCollected >= state.keysTotal;
+    ctx.fillStyle = exitUnlocked ? "rgba(56, 184, 124, 0.25)" : "rgba(217, 56, 58, 0.2)";
+    ctx.fillRect(exitX + 4, exitY + 4, TILE - 8, TILE - 8);
+    ctx.strokeStyle = exitUnlocked ? "#38b87c" : "#d9383a";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(exitX + 4, exitY + 4, TILE - 8, TILE - 8);
+    ctx.fillStyle = exitUnlocked ? "#38b87c" : "#d9383a";
+    ctx.font = "bold 10px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(exitUnlocked ? "EXIT" : "LOCKED", exitX + TILE / 2, exitY + TILE / 2 + 4);
+
+    // Draw Items
+    for (const item of state.items) {
+      if (item.collected) continue;
+      if (item.type === "keycard") {
+        ctx.fillStyle = "#f59e0b";
+        ctx.fillRect(item.x - 8, item.y - 6, 16, 12);
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(item.x - 5, item.y - 2, 5, 3);
+      } else if (item.type === "battery") {
+        ctx.fillStyle = "#38bdf8";
+        ctx.fillRect(item.x - 6, item.y - 8, 12, 16);
+        ctx.fillStyle = "#e0f2fe";
+        ctx.fillRect(item.x - 3, item.y - 11, 6, 3);
+      } else if (item.type === "medkit") {
+        ctx.fillStyle = "#ef4444";
+        ctx.fillRect(item.x - 8, item.y - 8, 16, 16);
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(item.x - 2, item.y - 5, 4, 10);
+        ctx.fillRect(item.x - 5, item.y - 2, 10, 4);
+      }
+    }
+
+    // Draw Enemies
+    for (const e of state.enemies) {
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      ctx.rotate(e.angle);
+      ctx.fillStyle = e.color;
+      ctx.beginPath();
+      ctx.arc(0, 0, e.radius, 0, Math.PI * 2);
+      ctx.fill();
+      // Glowing eyes
+      ctx.fillStyle = e.alerted ? "#ffffff" : "#ffcccc";
+      ctx.fillRect(4, -5, 4, 3);
+      ctx.fillRect(4, 2, 4, 3);
+      ctx.restore();
+    }
+
+    // Draw Player
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(p.angle);
+    ctx.fillStyle = p.invulnTimer > 0 && Math.floor(p.invulnTimer * 12) % 2 === 0 ? "#ff9c9e" : "#60a5fa";
+    ctx.beginPath();
+    ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
+    ctx.fill();
+    // Flashlight nozzle
+    ctx.fillStyle = "#cbd5e1";
+    ctx.fillRect(8, -3, 8, 6);
+    ctx.restore();
+
+    ctx.restore();
+
+    // Darkness & Flashlight Overlay
+    const screenPx = p.x - cam.x;
+    const screenPy = p.y - cam.y;
+
+    ctx.save();
+    ctx.fillStyle = "rgba(3, 4, 7, 0.94)";
+    ctx.beginPath();
+    ctx.rect(0, 0, canvas.width, canvas.height);
+
+    // Cut out small ambient aura around player
+    ctx.moveTo(screenPx, screenPy);
+    ctx.arc(screenPx, screenPy, 68, 0, Math.PI * 2, true);
+
+    // Cut out flashlight cone if ON
+    if (p.flashlightOn && p.battery > 0) {
+      const coneLen = 300;
+      const coneSpread = 0.44;
+      ctx.moveTo(screenPx, screenPy);
+      ctx.arc(screenPx, screenPy, coneLen, p.angle - coneSpread, p.angle + coneSpread, false);
+      ctx.lineTo(screenPx, screenPy);
+    }
+
+    ctx.fill("evenodd");
+    ctx.restore();
+
+    // Damage red vignette
+    if (state.damageFlash > 0) {
+      ctx.fillStyle = `rgba(217, 56, 58, ${state.damageFlash * 0.35})`;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+  }
+
+  // =========================================================================
+  // 8. HUD & SCREEN MANAGEMENT
+  // =========================================================================
+  function hideAllScreens() {
+    Object.values(screens).forEach((s) => s.classList.add("hidden"));
+  }
+
+  function updateHud() {
+    const def = LEVEL_DEFS[state.levelIndex];
+    hudLevel.textContent = state.levelIndex + 1;
+    hudLocation.textContent = def.name;
+    if (state.keysCollected >= state.keysTotal) {
+      hudObjective.textContent = "EXIT UNLOCKED — REACH THE DOOR";
+      hudObjective.classList.add("ready");
+    } else {
+      hudObjective.textContent = `KEYCARDS: ${state.keysCollected} / ${state.keysTotal}`;
+      hudObjective.classList.remove("ready");
+    }
+    updateHudBars();
+  }
+
+  function updateHudBars() {
+    if (!state.player) return;
+    barHp.style.width = `${(state.player.hp / state.player.maxHp) * 100}%`;
+    barBat.style.width = `${(state.player.battery / state.player.maxBattery) * 100}%`;
+    barStm.style.width = `${(state.player.stamina / state.player.maxStamina) * 100}%`;
+  }
+
+  function showLevelTransition(index) {
+    state.mode = "transition";
+    state.levelIndex = index;
+    const def = LEVEL_DEFS[index];
+    transitionTag.textContent = `LEVEL ${index + 1} OF ${LEVEL_DEFS.length}`;
+    transitionTitle.textContent = def.name;
+    transitionDesc.textContent = def.desc;
+    hideAllScreens();
+    screens.level.classList.remove("hidden");
+  }
+
+  function showGameOver(reason) {
+    state.mode = "gameover";
+    state.totalDeaths += 1;
+    gameoverReason.textContent = reason;
+    hideAllScreens();
+    screens.gameover.classList.remove("hidden");
+  }
+
+  function showVictory() {
+    state.mode = "victory";
+    const elapsedSec = Math.round((performance.now() - state.startTime) / 1000);
+    victoryStats.textContent = `Time: ${elapsedSec}s  |  Deaths: ${state.totalDeaths}`;
+    hideAllScreens();
+    hud.classList.add("hidden");
+    screens.victory.classList.remove("hidden");
+  }
+
+  // =========================================================================
+  // 9. INPUT & BUTTON LISTENERS
+  // =========================================================================
+  window.addEventListener("keydown", (e) => {
+    state.keys[e.code] = true;
+    if (e.code === "KeyF" && state.mode === "playing") {
+      if (state.player.battery > 0) {
+        state.player.flashlightOn = !state.player.flashlightOn;
+        audio.click();
+      }
+    }
+    if ((e.code === "KeyP" || e.code === "Escape") && (state.mode === "playing" || state.mode === "paused")) {
+      if (state.mode === "playing") {
+        state.mode = "paused";
+        screens.pause.classList.remove("hidden");
+      } else {
+        state.mode = "playing";
+        screens.pause.classList.add("hidden");
+      }
+    }
+    if (e.code === "KeyM") {
+      audio.toggleMute();
+    }
+  });
+
+  window.addEventListener("keyup", (e) => {
+    state.keys[e.code] = false;
+  });
+
+  canvas.addEventListener("mousemove", (e) => {
+    const rect = canvas.getBoundingClientRect();
+    state.mouse.x = ((e.clientX - rect.left) / rect.width) * canvas.width;
+    state.mouse.y = ((e.clientY - rect.top) / rect.height) * canvas.height;
+  });
+
+  canvas.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    if (state.mode === "playing" && state.player.battery > 0) {
+      state.player.flashlightOn = !state.player.flashlightOn;
+      audio.click();
+    }
+  });
+
+  document.getElementById("btn-start").addEventListener("click", () => {
+    audio.init();
+    state.totalDeaths = 0;
+    state.startTime = performance.now();
+    showLevelTransition(0);
+  });
+
+  document.getElementById("btn-next-level").addEventListener("click", () => {
+    audio.init();
+    loadLevel(state.levelIndex);
+    hideAllScreens();
+    hud.classList.remove("hidden");
+    state.mode = "playing";
+  });
+
+  document.getElementById("btn-resume").addEventListener("click", () => {
+    hideAllScreens();
+    state.mode = "playing";
+  });
+
+  document.getElementById("btn-restart-level").addEventListener("click", () => {
+    loadLevel(state.levelIndex);
+    hideAllScreens();
+    state.mode = "playing";
+  });
+
+  document.getElementById("btn-retry").addEventListener("click", () => {
+    loadLevel(state.levelIndex);
+    hideAllScreens();
+    state.mode = "playing";
+  });
+
+  document.getElementById("btn-menu").addEventListener("click", () => {
+    hideAllScreens();
+    hud.classList.add("hidden");
+    screens.start.classList.remove("hidden");
+    state.mode = "start";
+  });
+
+  document.getElementById("btn-play-again").addEventListener("click", () => {
+    state.totalDeaths = 0;
+    state.startTime = performance.now();
+    showLevelTransition(0);
+  });
+
+  btnMute.addEventListener("click", () => {
+    audio.init();
+    audio.toggleMute();
+  });
+
+  // =========================================================================
+  // 10. MAIN ANIMATION LOOP
+  // =========================================================================
+  function loop(now) {
+    const dt = Math.min(0.05, (now - state.lastTime) / 1000);
+    state.lastTime = now;
+
+    update(dt, now);
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  requestAnimationFrame((now) => {
+    state.lastTime = now;
+    loop(now);
+  });
+})();
