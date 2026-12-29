@@ -1050,10 +1050,45 @@
       if (item.collected) continue;
       const iy = item.y + pulse * 2.5;
       if (item.type === "keycard") {
-        ctx.fillStyle = "#f59e0b";
-        ctx.fillRect(item.x - 8, iy - 6, 16, 12);
-        ctx.fillStyle = "#fff";
-        ctx.fillRect(item.x - 5, iy - 2, 5, 3);
+        // Ground shadow
+        ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+        ctx.beginPath();
+        ctx.ellipse(item.x, item.y + 10, 9 - pulse * 1.2, 4, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Warm metallic glow
+        const keyGlow = ctx.createRadialGradient(item.x, iy, 2, item.x, iy, 18);
+        keyGlow.addColorStop(0, "rgba(251, 191, 36, 0.32)");
+        keyGlow.addColorStop(1, "rgba(251, 191, 36, 0)");
+        ctx.fillStyle = keyGlow;
+        ctx.beginPath();
+        ctx.arc(item.x, iy, 18, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Metallic key gradient
+        const metal = ctx.createLinearGradient(item.x - 10, iy - 6, item.x + 10, iy + 6);
+        metal.addColorStop(0, "#fef08a");
+        metal.addColorStop(0.45, "#f59e0b");
+        metal.addColorStop(1, "#92400e");
+        ctx.fillStyle = metal;
+        ctx.strokeStyle = "#78350f";
+        ctx.lineWidth = 1;
+
+        // Key bow (ring)
+        ctx.beginPath();
+        ctx.arc(item.x - 6, iy, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#0c0f16";
+        ctx.beginPath();
+        ctx.arc(item.x - 6, iy, 2, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Key shaft & teeth
+        ctx.fillStyle = metal;
+        ctx.fillRect(item.x - 1, iy - 1.5, 11, 3);
+        ctx.fillRect(item.x + 5, iy + 1.5, 2, 3);
+        ctx.fillRect(item.x + 8, iy + 1.5, 2, 4);
       } else if (item.type === "battery") {
         ctx.fillStyle = "#38bdf8";
         ctx.fillRect(item.x - 6, iy - 8, 12, 16);
