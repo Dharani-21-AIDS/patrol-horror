@@ -576,6 +576,7 @@
       sprinting: false,
       invulnTimer: 0,
       teleportCooldown: 0,
+      walkPhase: 0,
     };
   }
 
@@ -728,6 +729,7 @@
       const pgy = Math.floor(p.y / TILE);
       const inMud = state.mudTiles.some((m) => m.gx === pgx && m.gy === pgy);
       const speed = (p.sprinting ? 215 : 138) * (inMud ? 0.55 : 1);
+      p.walkPhase += dt * (p.sprinting ? 14 : 9);
       moveWithCollision(p, (mx / len) * speed * dt, (my / len) * speed * dt);
     }
 
@@ -1066,33 +1068,118 @@
       }
     }
 
-    // Draw Enemies
-    for (const e of state.enemies) {
+    // Draw Enemies (detailed horror silhouettes + animations)
+    const nowSec = performance.now() * 0.001;
+    for (let idx = 0; idx < state.enemies.length; idx++) {
+      const e = state.enemies[idx];
+      const stride = Math.sin(nowSec * (e.alerted ? 11 : 5) + idx * 1.7);
       ctx.save();
       ctx.translate(e.x, e.y);
       ctx.rotate(e.angle);
-      ctx.fillStyle = e.color;
+
+      // Horror aura
+      const aura = ctx.createRadialGradient(0, 0, 2, 0, 0, e.radius * 2.1);
+      aura.addColorStop(0, e.alerted ? "rgba(217, 56, 58, 0.36)" : "rgba(0, 0, 0, 0.38)");
+      aura.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = aura;
       ctx.beginPath();
-      ctx.arc(0, 0, e.radius, 0, Math.PI * 2);
+      ctx.arc(0, 0, e.radius * 2.1, 0, Math.PI * 2);
       ctx.fill();
+
+      if (e.type === "crawler") {
+        // Animated skittering legs
+        ctx.strokeStyle = "#9a3412";
+        ctx.lineWidth = 2.2;
+        for (let leg = -1; leg <= 1; leg += 2) {
+          for (let k = -1; k <= 1; k++) {
+            const swing = stride * 3 * (k % 2 === 0 ? 1 : -1);
+            ctx.beginPath();
+            ctx.moveTo(k * 4, leg * 5);
+            ctx.lineTo(k * 7 + swing, leg * 14);
+            ctx.stroke();
+          }
+        }
+        ctx.fillStyle = "#c2410c";
+        ctx.beginPath();
+        ctx.ellipse(0, 0, e.radius + 2, e.radius - 2, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (e.type === "watcher") {
+        // Cloaked floating silhouette
+        ctx.fillStyle = "#3b0764";
+        ctx.beginPath();
+        ctx.arc(0, 0, e.radius + stride * 0.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#a855f7";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      } else {
+        // Stalker: hunched shoulders + reaching claws
+        ctx.strokeStyle = "#7f1d1d";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(2, -9);
+        ctx.lineTo(e.radius + 5 + stride * 2, -6);
+        ctx.moveTo(2, 9);
+        ctx.lineTo(e.radius + 5 - stride * 2, 6);
+        ctx.stroke();
+
+        ctx.fillStyle = "#991b1b";
+        ctx.beginPath();
+        ctx.ellipse(-2, 0, e.radius - 1, e.radius + 2, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
       // Glowing eyes
-      ctx.fillStyle = e.alerted ? "#ffffff" : "#ffcccc";
-      ctx.fillRect(4, -5, 4, 3);
-      ctx.fillRect(4, 2, 4, 3);
+      ctx.fillStyle = e.alerted ? "#ffffff" : "#fca5a5";
+      ctx.shadowColor = e.color;
+      ctx.shadowBlur = e.alerted ? 10 : 5;
+      ctx.fillRect(5, -5, 4, 3);
+      ctx.fillRect(5, 2, 4, 3);
+      ctx.shadowBlur = 0;
       ctx.restore();
     }
 
-    // Draw Player
+    // Draw Player (patrol officer + horror-style flashlight beam)
     ctx.save();
     ctx.translate(p.x, p.y);
     ctx.rotate(p.angle);
-    ctx.fillStyle = p.invulnTimer > 0 && Math.floor(p.invulnTimer * 12) % 2 === 0 ? "#ff9c9e" : "#60a5fa";
+
+    // Subtle horror-style flashlight glow cone
+    if (p.flashlightOn && p.battery > 0) {
+      const beam = ctx.createRadialGradient(12, 0, 6, 12, 0, 220);
+      beam.addColorStop(0, "rgba(255, 244, 214, 0.28)");
+      beam.addColorStop(1, "rgba(255, 244, 214, 0)");
+      ctx.fillStyle = beam;
+      ctx.beginPath();
+      ctx.moveTo(8, 0);
+      ctx.arc(8, 0, 220, -0.42, 0.42);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    const stepBob = Math.sin(p.walkPhase) * 1.6;
+    const hitFlash = p.invulnTimer > 0 && Math.floor(p.invulnTimer * 12) % 2 === 0;
+
+    // Shoulders / tactical vest
+    ctx.fillStyle = hitFlash ? "#fca5a5" : "#1e3a5f";
     ctx.beginPath();
-    ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
+    ctx.ellipse(-1, stepBob * 0.4, 10, 14, 0, 0, Math.PI * 2);
     ctx.fill();
-    // Flashlight nozzle
-    ctx.fillStyle = "#cbd5e1";
-    ctx.fillRect(8, -3, 8, 6);
+
+    // Flashlight arm
+    ctx.fillStyle = "#334155";
+    ctx.fillRect(4, 5, 11, 4);
+    ctx.fillStyle = "#e2e8f0";
+    ctx.fillRect(13, 5, 4, 4);
+
+    // Head / patrol cap
+    ctx.fillStyle = hitFlash ? "#fecaca" : "#60a5fa";
+    ctx.beginPath();
+    ctx.arc(1, 0, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#0f172a";
+    ctx.fillRect(4, -5, 5, 10);
+
     ctx.restore();
 
     ctx.restore();
