@@ -275,6 +275,51 @@
       "#...B...L.....B.....L....E#",
       "###########################",
     ],
+    9: [
+      "###########################",
+      "#P..#....K........#......K#",
+      "#.#.#.###########.#.#####.#",
+      "#.#...L...L...L.#.#..T..#.#",
+      "#.###.#.#######.#.###.#.#.#",
+      "#..T..#...H...#...L...#...#",
+      "###.#####.###.#####.#####.#",
+      "#..S..#...W...#..W..#..C..#",
+      "#.###.#.#####.#.###.#.###.#",
+      "#.#K..#..B....#..M..#..K..#",
+      "#.#.#####.###.#####.#####.#",
+      "#...B...L.....L.....B....E#",
+      "###########################",
+    ],
+    10: [
+      "#############################",
+      "#P..#.....K.........#......K#",
+      "#.#.#.#############.#.#####.#",
+      "#.#...L...L...L...#.#..T..#.#",
+      "#.###.#.#########.#.###.#.#.#",
+      "#..T..#....H....#...L...#...#",
+      "###.#####.#####.#####.#####.#",
+      "#..S..#...W...#..S..#..C..C.#",
+      "#.###.#.#####.#.###.#.#####.#",
+      "#.#K..#..B....#..M..#..K....#",
+      "#.#.#####.###.#####.#######.#",
+      "#...B...L.....L.....B......E#",
+      "#############################",
+    ],
+    11: [
+      "#############################",
+      "#P..#.....K.........#......K#",
+      "#.#.#.#############.#.#####.#",
+      "#.#...L...L...L...#.#..T..#.#",
+      "#.###.#.#########.#.###.#.#.#",
+      "#..T..#....H....#...L...#...#",
+      "###.#####.#####.#####.#####.#",
+      "#..S..#...W...#..W..#..C..C.#",
+      "#.###.#.#####.#.###.#.#####.#",
+      "#.#K..#..B..K.#..M..#..K....#",
+      "#.#.#####.###.#####.#######.#",
+      "#...B...L.....L.....B......E#",
+      "#############################",
+    ],
   };
 
   function parseHandcraftedLevel(levelIndex) {
@@ -289,6 +334,7 @@
     const checkpoints = [];
     const lasers = [];
     const mudTiles = [];
+    const teleporters = [];
     let exitTile = { x: w - 2, y: h - 2 };
 
     for (let y = 0; y < h; y++) {
@@ -306,10 +352,11 @@
         else if (ch === "H") checkpoints.push({ gx: x, gy: y, activated: false });
         else if (ch === "L") lasers.push({ gx: x, gy: y, active: true, timer: (x + y) % 4 });
         else if (ch === "~") mudTiles.push({ gx: x, gy: y });
+        else if (ch === "T") teleporters.push({ gx: x, gy: y });
       }
     }
 
-    return { grid, cols: w, rows: h, exitTile, items, enemies, gates, checkpoints, lasers, mudTiles, def };
+    return { grid, cols: w, rows: h, exitTile, items, enemies, gates, checkpoints, lasers, mudTiles, teleporters, def };
   }
 
   function generateLevelMap(levelIndex) {
@@ -418,7 +465,7 @@
       return { type: etype, gx: t.x, gy: t.y };
     });
 
-    return { grid, cols, rows, exitTile, items, enemies, gates: [], checkpoints: [], lasers: [], mudTiles: [], def };
+    return { grid, cols, rows, exitTile, items, enemies, gates: [], checkpoints: [], lasers: [], mudTiles: [], teleporters: [], def };
   }
 
   // =========================================================================
@@ -439,6 +486,7 @@
     checkpoints: [],
     lasers: [],
     mudTiles: [],
+    teleporters: [],
     activeCheckpoint: null,
     keysCollected: 0,
     keysTotal: 0,
@@ -464,6 +512,7 @@
       flashlightOn: true,
       sprinting: false,
       invulnTimer: 0,
+      teleportCooldown: 0,
     };
   }
 
@@ -505,6 +554,7 @@
     state.checkpoints = (generated.checkpoints || []).map((c) => ({ ...c }));
     state.lasers = (generated.lasers || []).map((l) => ({ ...l }));
     state.mudTiles = (generated.mudTiles || []).map((m) => ({ ...m }));
+    state.teleporters = (generated.teleporters || []).map((t) => ({ ...t }));
     if (state.activeCheckpoint && state.activeCheckpoint.level === index) {
       state.player.x = state.activeCheckpoint.x;
       state.player.y = state.activeCheckpoint.y;
@@ -577,6 +627,7 @@
 
     const p = state.player;
     if (p.invulnTimer > 0) p.invulnTimer -= dt;
+    if (p.teleportCooldown > 0) p.teleportCooldown -= dt;
     if (state.damageFlash > 0) state.damageFlash = Math.max(0, state.damageFlash - dt * 2.5);
 
     // Player movement input
@@ -656,6 +707,26 @@
         cp.activated = true;
         state.activeCheckpoint = { level: state.levelIndex, x: cx, y: cy };
         audio.pickupItem();
+      }
+    }
+
+    // Teleporters (paired in order: 0<->1, 2<->3, ...)
+    if (p.teleportCooldown <= 0 && state.teleporters.length >= 2) {
+      for (let i = 0; i < state.teleporters.length; i++) {
+        const t = state.teleporters[i];
+        const tx = (t.gx + 0.5) * TILE;
+        const ty = (t.gy + 0.5) * TILE;
+        if (Math.hypot(p.x - tx, p.y - ty) < p.radius + 12) {
+          const partnerIdx = i % 2 === 0 ? i + 1 : i - 1;
+          const dest = state.teleporters[partnerIdx];
+          if (dest) {
+            p.x = (dest.gx + 0.5) * TILE;
+            p.y = (dest.gy + 0.5) * TILE;
+            p.teleportCooldown = 1.0;
+            audio.pickupKeycard();
+          }
+          break;
+        }
       }
     }
 
@@ -833,6 +904,19 @@
       ctx.strokeStyle = g.closed ? "#ff6b6b" : "#38b87c";
       ctx.lineWidth = 2;
       ctx.strokeRect(gx + 2, gy + 2, TILE - 4, TILE - 4);
+    }
+
+    // Draw Teleporters
+    for (const t of state.teleporters) {
+      const tx = (t.gx + 0.5) * TILE;
+      const ty = (t.gy + 0.5) * TILE;
+      ctx.strokeStyle = "#a855f7";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(tx, ty, 14, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = "rgba(168, 85, 247, 0.25)";
+      ctx.fill();
     }
 
     // Draw Checkpoints
