@@ -36,25 +36,21 @@
       </div>
     </div>
 
-    <!-- Start Screen -->
-    <div id="screen-start" class="overlay">
-      <div class="panel">
-        <div class="glitch-title" data-text="PATROL HORROR">PATROL HORROR</div>
-        <p class="subtitle">15-LEVEL NIGHT-SHIFT SURVIVAL</p>
-        <p class="lore">
-          You are the lone night-shift patrol officer. The facility power has failed.
-          Collect all <strong>Keycards</strong> on each floor and reach the <strong>Exit</strong>.
-          Manage your flashlight battery—and stay out of their sight.
-        </p>
-        <div class="controls-grid">
-          <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / Arrows — Move</div>
-          <div><kbd>Mouse</kbd> — Aim Flashlight</div>
-          <div><kbd>F</kbd> / <kbd>Right-Click</kbd> — Toggle Light</div>
-          <div><kbd>Shift</kbd> — Sprint (makes noise)</div>
-          <div><kbd>P</kbd> / <kbd>Esc</kbd> — Pause</div>
-          <div><kbd>M</kbd> — Mute Audio</div>
-        </div>
-        <button id="btn-start" class="primary-btn">START PATROL</button>
+    <!-- Start Screen (Cinematic Home) -->
+    <div id="screen-start" class="overlay home-screen">
+      <div class="home-content">
+        <h1 class="night-title" data-text="THE NIGHT IS WATCHING">THE NIGHT IS WATCHING</h1>
+        <button id="btn-start" class="start-game-btn">START GAME</button>
+      </div>
+    </div>
+
+    <!-- Level Selection Screen -->
+    <div id="screen-level-select" class="overlay hidden">
+      <div class="panel level-select-panel">
+        <div class="level-tag">PATROL HORROR</div>
+        <h2>SELECT SECTOR</h2>
+        <div id="level-grid" class="level-grid"></div>
+        <button id="btn-back-home" class="secondary-btn">BACK</button>
       </div>
     </div>
 

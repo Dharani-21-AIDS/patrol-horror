@@ -16,11 +16,13 @@
 
   const screens = {
     start: document.getElementById("screen-start"),
+    levelSelect: document.getElementById("screen-level-select"),
     level: document.getElementById("screen-level"),
     pause: document.getElementById("screen-pause"),
     gameover: document.getElementById("screen-gameover"),
     victory: document.getElementById("screen-victory"),
   };
+  const levelGrid = document.getElementById("level-grid");
 
   const transitionTag = document.getElementById("transition-tag");
   const transitionTitle = document.getElementById("transition-title");
@@ -752,11 +754,34 @@
     }
   });
 
+  function showLevelSelect() {
+    levelGrid.innerHTML = "";
+    LEVEL_DEFS.forEach((def, idx) => {
+      const card = document.createElement("button");
+      card.className = "level-card";
+      const shortName = def.name.split("—")[1]?.trim() || def.name;
+      card.innerHTML = `<span class="lvl-num">${idx + 1}</span><span class="lvl-name">${shortName}</span>`;
+      card.addEventListener("click", () => {
+        audio.init();
+        state.totalDeaths = 0;
+        state.startTime = performance.now();
+        showLevelTransition(idx);
+      });
+      levelGrid.appendChild(card);
+    });
+    hideAllScreens();
+    screens.levelSelect.classList.remove("hidden");
+  }
+
   document.getElementById("btn-start").addEventListener("click", () => {
     audio.init();
-    state.totalDeaths = 0;
-    state.startTime = performance.now();
-    showLevelTransition(0);
+    showLevelSelect();
+  });
+
+  document.getElementById("btn-back-home").addEventListener("click", () => {
+    hideAllScreens();
+    screens.start.classList.remove("hidden");
+    state.mode = "start";
   });
 
   document.getElementById("btn-next-level").addEventListener("click", () => {
