@@ -581,6 +581,8 @@
       angle: Math.random() * Math.PI * 2,
       patrolTimer: 0,
       alerted: false,
+      alertTimer: 0,
+      lastSeen: null,
     };
   }
 
@@ -824,23 +826,41 @@
       if (dist < closestEnemyDist) closestEnemyDist = dist;
 
       const noiseRadius = p.sprinting ? 260 : 75;
-      const canSee = dist < e.sight && hasLineOfSight(e.x, e.y, p.x, p.y);
+      const effectiveSight = p.flashlightOn ? e.sight * 1.15 : e.sight;
+      const canSee = dist < effectiveSight && hasLineOfSight(e.x, e.y, p.x, p.y);
       const canHear = dist < noiseRadius;
 
-      e.alerted = canSee || canHear;
+      if (canSee || canHear) {
+        e.alerted = true;
+        e.alertTimer = 2.5;
+        e.lastSeen = { x: p.x, y: p.y };
+      } else if (e.alertTimer > 0) {
+        e.alertTimer -= dt;
+        if (e.alertTimer <= 0) {
+          e.alerted = false;
+          e.lastSeen = null;
+        }
+      }
 
-      if (e.alerted) {
-        e.angle = Math.atan2(p.y - e.y, p.x - e.x);
+      if (e.alerted && e.lastSeen) {
+        const targetX = canSee || canHear ? p.x : e.lastSeen.x;
+        const targetY = canSee || canHear ? p.y : e.lastSeen.y;
+        e.angle = Math.atan2(targetY - e.y, targetX - e.x);
         moveWithCollision(
           e,
           Math.cos(e.angle) * e.speed * dt,
           Math.sin(e.angle) * e.speed * dt
         );
+        if (!canSee && !canHear && Math.hypot(targetX - e.x, targetY - e.y) < 12) {
+          e.alerted = false;
+          e.alertTimer = 0;
+          e.lastSeen = null;
+        }
       } else {
         e.patrolTimer -= dt;
         if (e.patrolTimer <= 0) {
-          e.angle += (Math.random() - 0.5) * 2.4;
-          e.patrolTimer = 1.2 + Math.random() * 1.8;
+          e.angle += (Math.random() - 0.5) * 2.2;
+          e.patrolTimer = 1.4 + Math.random() * 1.8;
         }
         const prevX = e.x;
         const prevY = e.y;
@@ -850,7 +870,7 @@
           Math.sin(e.angle) * (e.speed * 0.45) * dt
         );
         if (Math.hypot(e.x - prevX, e.y - prevY) < 0.2) {
-          e.angle += Math.PI * 0.75;
+          e.angle += Math.PI * 0.65 + (Math.random() - 0.5) * 0.5;
         }
       }
 
