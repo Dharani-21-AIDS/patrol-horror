@@ -118,6 +118,39 @@ body {
   border-color: rgba(56, 184, 124, 0.6);
 }
 
+.hud-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.hud-stats {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 11px;
+  color: var(--muted);
+  letter-spacing: 0.05em;
+}
+
+.hud-stats strong {
+  color: var(--text);
+}
+
+.hud-status {
+  padding: 1px 6px;
+  border-radius: 3px;
+  font-weight: 700;
+  color: var(--green);
+  background: rgba(56, 184, 124, 0.14);
+}
+
+.hud-status.danger {
+  color: #ff9c9e;
+  background: rgba(217, 56, 58, 0.25);
+}
+
 .bar-group {
   display: flex;
   align-items: center;

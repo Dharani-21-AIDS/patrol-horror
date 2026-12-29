@@ -9,6 +9,9 @@
   const hudLevel = document.getElementById("hud-level");
   const hudLocation = document.getElementById("hud-location");
   const hudObjective = document.getElementById("hud-objective");
+  const hudScore = document.getElementById("hud-score");
+  const hudTimer = document.getElementById("hud-timer");
+  const hudStatus = document.getElementById("hud-status");
   const barHp = document.getElementById("bar-hp");
   const barBat = document.getElementById("bar-bat");
   const barStm = document.getElementById("bar-stm");
@@ -521,6 +524,7 @@
   const state = {
     mode: "start", // start | transition | playing | paused | gameover | victory
     levelIndex: 0,
+    score: 0,
     totalDeaths: 0,
     startTime: 0,
     map: null,
@@ -790,12 +794,15 @@
         item.collected = true;
         if (item.type === "keycard") {
           state.keysCollected += 1;
+          state.score += 150;
           audio.pickupKeycard();
         } else if (item.type === "battery") {
           p.battery = Math.min(p.maxBattery, p.battery + 45);
+          state.score += 50;
           audio.pickupItem();
         } else if (item.type === "medkit") {
           p.hp = Math.min(p.maxHp, p.hp + 35);
+          state.score += 50;
           audio.pickupItem();
         }
         updateHud();
@@ -810,6 +817,7 @@
       Math.hypot(p.x - exitX, p.y - exitY) < p.radius + 18
     ) {
       audio.levelClear();
+      state.score += 500;
       unlockNextLevel(state.levelIndex);
       if (state.levelIndex + 1 >= LEVEL_DEFS.length) {
         showVictory();
@@ -1117,11 +1125,25 @@
     updateHudBars();
   }
 
+  function formatTime(ms) {
+    const totalSec = Math.max(0, Math.floor(ms / 1000));
+    const m = String(Math.floor(totalSec / 60)).padStart(2, "0");
+    const s = String(totalSec % 60).padStart(2, "0");
+    return `${m}:${s}`;
+  }
+
   function updateHudBars() {
     if (!state.player) return;
     barHp.style.width = `${(state.player.hp / state.player.maxHp) * 100}%`;
     barBat.style.width = `${(state.player.battery / state.player.maxBattery) * 100}%`;
     barStm.style.width = `${(state.player.stamina / state.player.maxStamina) * 100}%`;
+    if (hudScore) hudScore.textContent = state.score;
+    if (hudTimer && state.startTime) hudTimer.textContent = formatTime(performance.now() - state.startTime);
+    if (hudStatus) {
+      const anyAlerted = state.enemies.some((e) => e.alerted);
+      hudStatus.textContent = anyAlerted ? "DANGER!" : "STEALTH";
+      hudStatus.classList.toggle("danger", anyAlerted);
+    }
   }
 
   function showLevelTransition(index) {
@@ -1146,7 +1168,7 @@
   function showVictory() {
     state.mode = "victory";
     const elapsedSec = Math.round((performance.now() - state.startTime) / 1000);
-    victoryStats.textContent = `Time: ${elapsedSec}s  |  Deaths: ${state.totalDeaths}`;
+    victoryStats.textContent = `Score: ${state.score}  |  Time: ${elapsedSec}s  |  Deaths: ${state.totalDeaths}`;
     hideAllScreens();
     hud.classList.add("hidden");
     screens.victory.classList.remove("hidden");
