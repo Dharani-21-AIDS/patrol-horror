@@ -454,6 +454,7 @@
       Math.hypot(p.x - exitX, p.y - exitY) < p.radius + 18
     ) {
       audio.levelClear();
+      unlockNextLevel(state.levelIndex);
       if (state.levelIndex + 1 >= LEVEL_DEFS.length) {
         showVictory();
       } else {
@@ -754,19 +755,47 @@
     }
   });
 
+  const STORAGE_KEY = "patrol_horror_unlocked";
+
+  function getUnlockedLevel() {
+    const saved = parseInt(localStorage.getItem(STORAGE_KEY) || "1", 10);
+    return Number.isFinite(saved) ? Math.max(1, Math.min(LEVEL_DEFS.length, saved)) : 1;
+  }
+
+  function unlockNextLevel(completedIndex) {
+    const nextLevel = Math.min(LEVEL_DEFS.length, completedIndex + 2);
+    if (nextLevel > getUnlockedLevel()) {
+      localStorage.setItem(STORAGE_KEY, String(nextLevel));
+    }
+  }
+
   function showLevelSelect() {
+    const unlockedUpTo = getUnlockedLevel();
     levelGrid.innerHTML = "";
     LEVEL_DEFS.forEach((def, idx) => {
-      const card = document.createElement("button");
-      card.className = "level-card";
+      const isUnlocked = idx + 1 <= unlockedUpTo;
+      const card = document.createElement("div");
+      card.className = `level-card ${isUnlocked ? "unlocked" : "locked"}`;
+
       const shortName = def.name.split("—")[1]?.trim() || def.name;
-      card.innerHTML = `<span class="lvl-num">${idx + 1}</span><span class="lvl-name">${shortName}</span>`;
-      card.addEventListener("click", () => {
-        audio.init();
-        state.totalDeaths = 0;
-        state.startTime = performance.now();
-        showLevelTransition(idx);
-      });
+      const statusText = isUnlocked ? "UNLOCKED" : "🔒 LOCKED";
+
+      card.innerHTML = `
+        <span class="lvl-num">LEVEL ${String(idx + 1).padStart(2, "0")}</span>
+        <span class="lvl-name" title="${shortName}">${shortName}</span>
+        <span class="lvl-status">${statusText}</span>
+        <button class="lvl-play-btn" ${isUnlocked ? "" : "disabled"}>${isUnlocked ? "PLAY" : "LOCKED"}</button>
+      `;
+
+      if (isUnlocked) {
+        card.querySelector(".lvl-play-btn").addEventListener("click", () => {
+          audio.init();
+          state.totalDeaths = 0;
+          state.startTime = performance.now();
+          showLevelTransition(idx);
+        });
+      }
+
       levelGrid.appendChild(card);
     });
     hideAllScreens();

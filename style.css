@@ -396,38 +396,89 @@ kbd {
 }
 
 .level-card {
-  background: rgba(10, 16, 30, 0.85);
+  background: rgba(10, 16, 30, 0.88);
   border: 1px solid #24324d;
   border-radius: 6px;
-  padding: 12px 8px;
+  padding: 10px 8px;
   color: var(--text);
-  cursor: pointer;
   text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
   transition: border-color 0.15s ease, background 0.15s ease, transform 0.1s ease;
 }
 
-.level-card:hover {
+.level-card.unlocked:hover {
   border-color: #60a5fa;
-  background: rgba(20, 34, 62, 0.9);
+  background: rgba(20, 34, 62, 0.92);
   transform: translateY(-2px);
 }
 
+.level-card.locked {
+  opacity: 0.55;
+  border-color: #1b2233;
+}
+
 .level-card .lvl-num {
-  display: block;
-  font-size: 16px;
+  font-size: 11px;
   font-weight: 800;
+  letter-spacing: 0.08em;
   color: #93c5fd;
-  margin-bottom: 3px;
 }
 
 .level-card .lvl-name {
-  display: block;
-  font-size: 10px;
-  color: var(--muted);
-  letter-spacing: 0.04em;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.level-card .lvl-status {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 2px 6px;
+  border-radius: 3px;
+}
+
+.level-card.unlocked .lvl-status {
+  color: var(--green);
+  background: rgba(56, 184, 124, 0.14);
+}
+
+.level-card.locked .lvl-status {
+  color: var(--muted);
+  background: rgba(132, 142, 163, 0.12);
+}
+
+.lvl-play-btn {
+  margin-top: 2px;
+  width: 100%;
+  padding: 5px 0;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  border-radius: 4px;
+  border: 1px solid rgba(120, 175, 255, 0.45);
+  background: rgba(24, 48, 92, 0.8);
+  color: #e6f0ff;
+  cursor: pointer;
+}
+
+.lvl-play-btn:hover:not(:disabled) {
+  background: #2563eb;
+  border-color: #93c5fd;
+}
+
+.lvl-play-btn:disabled {
+  background: #141824;
+  border-color: #252a38;
+  color: var(--muted);
+  cursor: not-allowed;
 }
 
 .stats-line {
