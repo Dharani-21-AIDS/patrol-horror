@@ -230,6 +230,51 @@
       "#.......G............E#",
       "#######################",
     ],
+    6: [
+      "#########################",
+      "#P..#....K......#......K#",
+      "#.#.#.#########.#.#####.#",
+      "#.#...#...~.~.#.#.....#.#",
+      "#.###.#.#####.#.###.#.#.#",
+      "#...L...#..H..#...L.#...#",
+      "###.#####.###.#####.###.#",
+      "#..S..#...W...#..B..#C..#",
+      "#.###.#.#####.#.###.#.###",
+      "#.#K..#..~.~..#..M..#...#",
+      "#.#.#####.###.#####.###.#",
+      "#...B...L............L.E#",
+      "#########################",
+    ],
+    7: [
+      "#########################",
+      "#P....#...K.....#......K#",
+      "#.###.#.#######.#.#####.#",
+      "#...#...#..~..#...#.....#",
+      "###.###.#.###.###.#.###.#",
+      "#..B..L.#..H..#.L..M..#.#",
+      "#.#####.#####.#.#####.#.#",
+      "#..S..#...W...#..C..#S..#",
+      "#.###.#.#####.#.###.#.###",
+      "#.#K..#..~.~..#..B..#K..#",
+      "#.#.#####.###.#####.###.#",
+      "#.......L.....B........E#",
+      "#########################",
+    ],
+    8: [
+      "###########################",
+      "#P..#....K........#......K#",
+      "#.#.#.###########.#.#####.#",
+      "#.#...#...~.~...#.#.....#.#",
+      "#.###.#.#######.#.###.#.#.#",
+      "#...L...#..H..#...L...#...#",
+      "###.#####.###.#####.#####.#",
+      "#..S..#...W...#..C..#..C..#",
+      "#.###.#.#####.#.###.#.###.#",
+      "#.#K..#..~.~..#..M..#..K..#",
+      "#.#.#####.###.#####.#####.#",
+      "#...B...L.....B.....L....E#",
+      "###########################",
+    ],
   };
 
   function parseHandcraftedLevel(levelIndex) {
@@ -242,6 +287,8 @@
     const enemies = [];
     const gates = [];
     const checkpoints = [];
+    const lasers = [];
+    const mudTiles = [];
     let exitTile = { x: w - 2, y: h - 2 };
 
     for (let y = 0; y < h; y++) {
@@ -257,10 +304,12 @@
         else if (ch === "W") enemies.push({ type: "watcher", gx: x, gy: y });
         else if (ch === "G") gates.push({ gx: x, gy: y, closed: false, timer: (x + y) % 5 });
         else if (ch === "H") checkpoints.push({ gx: x, gy: y, activated: false });
+        else if (ch === "L") lasers.push({ gx: x, gy: y, active: true, timer: (x + y) % 4 });
+        else if (ch === "~") mudTiles.push({ gx: x, gy: y });
       }
     }
 
-    return { grid, cols: w, rows: h, exitTile, items, enemies, gates, checkpoints, def };
+    return { grid, cols: w, rows: h, exitTile, items, enemies, gates, checkpoints, lasers, mudTiles, def };
   }
 
   function generateLevelMap(levelIndex) {
@@ -369,7 +418,7 @@
       return { type: etype, gx: t.x, gy: t.y };
     });
 
-    return { grid, cols, rows, exitTile, items, enemies, gates: [], checkpoints: [], def };
+    return { grid, cols, rows, exitTile, items, enemies, gates: [], checkpoints: [], lasers: [], mudTiles: [], def };
   }
 
   // =========================================================================
@@ -388,6 +437,8 @@
     items: [],
     gates: [],
     checkpoints: [],
+    lasers: [],
+    mudTiles: [],
     activeCheckpoint: null,
     keysCollected: 0,
     keysTotal: 0,
@@ -452,6 +503,8 @@
     state.enemies = generated.enemies.map((e) => createEnemy(e, index));
     state.gates = (generated.gates || []).map((g) => ({ ...g }));
     state.checkpoints = (generated.checkpoints || []).map((c) => ({ ...c }));
+    state.lasers = (generated.lasers || []).map((l) => ({ ...l }));
+    state.mudTiles = (generated.mudTiles || []).map((m) => ({ ...m }));
     if (state.activeCheckpoint && state.activeCheckpoint.level === index) {
       state.player.x = state.activeCheckpoint.x;
       state.player.y = state.activeCheckpoint.y;
@@ -546,7 +599,10 @@
 
     if (moving) {
       const len = Math.hypot(mx, my);
-      const speed = p.sprinting ? 215 : 138;
+      const pgx = Math.floor(p.x / TILE);
+      const pgy = Math.floor(p.y / TILE);
+      const inMud = state.mudTiles.some((m) => m.gx === pgx && m.gy === pgy);
+      const speed = (p.sprinting ? 215 : 138) * (inMud ? 0.55 : 1);
       moveWithCollision(p, (mx / len) * speed * dt, (my / len) * speed * dt);
     }
 
@@ -568,6 +624,27 @@
     for (const g of state.gates) {
       g.timer = (g.timer + dt) % 5;
       g.closed = g.timer >= 3;
+    }
+
+    // Lasers cycle (2.2s active, 1.8s off) & damage
+    for (const l of state.lasers) {
+      l.timer = (l.timer + dt) % 4;
+      l.active = l.timer < 2.2;
+      if (l.active && p.invulnTimer <= 0) {
+        const lx = (l.gx + 0.5) * TILE;
+        const ly = (l.gy + 0.5) * TILE;
+        if (Math.hypot(p.x - lx, p.y - ly) < p.radius + 14) {
+          p.hp = Math.max(0, p.hp - 25);
+          p.invulnTimer = 1.0;
+          state.damageFlash = 1.0;
+          audio.hurt();
+          updateHud();
+          if (p.hp <= 0) {
+            showGameOver(`Vaporized by a security laser in ${LEVEL_DEFS[state.levelIndex].name}.`);
+            return;
+          }
+        }
+      }
     }
 
     // Checkpoints
@@ -715,6 +792,35 @@
           ctx.fillStyle = (x + y) % 2 === 0 ? "#0c0f16" : "#0e121a";
           ctx.fillRect(px, py, TILE, TILE);
         }
+      }
+    }
+
+    // Draw Mud / Speed Obstacles
+    for (const m of state.mudTiles) {
+      ctx.fillStyle = "rgba(68, 48, 30, 0.78)";
+      ctx.fillRect(m.gx * TILE + 2, m.gy * TILE + 2, TILE - 4, TILE - 4);
+    }
+
+    // Draw Lasers
+    for (const l of state.lasers) {
+      const lx = l.gx * TILE;
+      const ly = l.gy * TILE;
+      if (l.active) {
+        ctx.fillStyle = "rgba(239, 68, 68, 0.25)";
+        ctx.fillRect(lx, ly, TILE, TILE);
+        ctx.strokeStyle = "#ff3b3b";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(lx + 4, ly + TILE / 2);
+        ctx.lineTo(lx + TILE - 4, ly + TILE / 2);
+        ctx.stroke();
+      } else {
+        ctx.strokeStyle = "rgba(239, 68, 68, 0.25)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(lx + 4, ly + TILE / 2);
+        ctx.lineTo(lx + TILE - 4, ly + TILE / 2);
+        ctx.stroke();
       }
     }
 
