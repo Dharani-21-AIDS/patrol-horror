@@ -356,17 +356,53 @@ kbd {
   padding: 28px 24px 18px;
 }
 
+.moon-glow {
+  position: absolute;
+  top: 38px;
+  right: 16%;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 38%, #f0f7ff 0%, #bfdbfe 45%, rgba(96, 165, 250, 0.25) 75%, transparent 100%);
+  box-shadow:
+    0 0 40px rgba(147, 197, 253, 0.55),
+    0 0 110px rgba(59, 130, 246, 0.35);
+  pointer-events: none;
+  opacity: 0.9;
+}
+
 .forest-bg {
   position: absolute;
   inset: 0;
   pointer-events: none;
   background-image:
-    radial-gradient(circle at 50% 28%, rgba(30, 64, 130, 0.25) 0%, transparent 55%),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 960 320' preserveAspectRatio='none'%3E%3Cpath fill='%23020611' d='M0,320 L0,210 L24,150 L44,210 L62,135 L86,210 L110,160 L132,215 L156,120 L184,210 L212,165 L234,220 L260,130 L288,210 L315,170 L340,215 L370,115 L398,210 L425,160 L452,215 L480,125 L508,210 L535,165 L562,220 L592,130 L620,210 L648,155 L676,215 L704,120 L734,210 L762,165 L790,220 L820,135 L848,210 L876,155 L904,215 L932,140 L960,210 L960,320 Z'/%3E%3C/svg%3E");
+    radial-gradient(circle at 78% 22%, rgba(96, 165, 250, 0.22) 0%, transparent 52%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 960 320' preserveAspectRatio='none'%3E%3Cpath fill='%23071329' opacity='0.75' d='M0,320 L0,230 L32,165 L64,230 L98,150 L132,230 L170,175 L205,235 L245,145 L282,230 L322,170 L360,235 L402,140 L442,230 L485,165 L525,235 L568,150 L610,230 L650,175 L690,235 L732,145 L772,230 L812,170 L852,235 L892,155 L930,230 L960,180 L960,320 Z'/%3E%3Cpath fill='%23020611' d='M0,320 L0,210 L24,150 L44,210 L62,135 L86,210 L110,160 L132,215 L156,120 L184,210 L212,165 L234,220 L260,130 L288,210 L315,170 L340,215 L370,115 L398,210 L425,160 L452,215 L480,125 L508,210 L535,165 L562,220 L592,130 L620,210 L648,155 L676,215 L704,120 L734,210 L762,165 L790,220 L820,135 L848,210 L876,155 L904,215 L932,140 L960,210 L960,320 Z'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: center bottom;
-  background-size: cover, 100% 56%;
-  opacity: 0.92;
+  background-size: cover, 100% 62%;
+  opacity: 0.95;
+}
+
+.fog-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 25% 82%, rgba(148, 184, 235, 0.14) 0%, transparent 55%),
+    radial-gradient(ellipse at 75% 88%, rgba(100, 149, 237, 0.12) 0%, transparent 60%);
+  animation: fogDrift 12s ease-in-out infinite alternate;
+}
+
+@keyframes fogDrift {
+  from {
+    transform: translateX(-18px) scale(1);
+    opacity: 0.75;
+  }
+  to {
+    transform: translateX(18px) scale(1.04);
+    opacity: 1;
+  }
 }
 
 .home-screen::before {
