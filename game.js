@@ -139,7 +139,84 @@
     };
   }
 
+  const HANDCRAFTED_LEVELS = {
+    0: [
+      "###################",
+      "#P....#.....#....K#",
+      "#.##..#..#..#..##.#",
+      "#.#......#......#.#",
+      "#.#..####.####..#.#",
+      "#.................#",
+      "###..#..###..#..###",
+      "#....#...S...#....#",
+      "#.##.###...###.##.#",
+      "#..B...........M..#",
+      "#.##..#######..##.#",
+      "#....B...........E#",
+      "###################",
+    ],
+    1: [
+      "###################",
+      "#P..#.......#....K#",
+      "#.#.#.#####.#.###.#",
+      "#.#...#...#.#.....#",
+      "#.###.#.#.#.###.#.#",
+      "#...#...#...#...#.#",
+      "###.#####.###.###.#",
+      "#...S.....#...S...#",
+      "#.#######.#.#####.#",
+      "#K..B.....#....M..#",
+      "#.#####.#####.###.#",
+      "#.....B..........E#",
+      "###################",
+    ],
+    2: [
+      "#####################",
+      "#P....#.......#....K#",
+      "#.###.#.#####.#.###.#",
+      "#...#...#...#...#...#",
+      "###.###.#.#.###.#.###",
+      "#...#.....#.....#...#",
+      "#.###.#########.###.#",
+      "#..S..#...C...#..B..#",
+      "#####.#.#####.#.#####",
+      "#K....#...M...#.....#",
+      "#.#######.#.#######.#",
+      "#....B....#........E#",
+      "#####################",
+    ],
+  };
+
+  function parseHandcraftedLevel(levelIndex) {
+    const rows = HANDCRAFTED_LEVELS[levelIndex];
+    const def = LEVEL_DEFS[levelIndex];
+    const h = rows.length;
+    const w = rows[0].length;
+    const grid = Array.from({ length: h }, () => Array(w).fill(1));
+    const items = [];
+    const enemies = [];
+    let exitTile = { x: w - 2, y: h - 2 };
+
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const ch = rows[y][x];
+        if (ch !== "#") grid[y][x] = 0;
+        if (ch === "E") exitTile = { x, y };
+        else if (ch === "K") items.push({ type: "keycard", gx: x, gy: y, collected: false });
+        else if (ch === "B") items.push({ type: "battery", gx: x, gy: y, collected: false });
+        else if (ch === "M") items.push({ type: "medkit", gx: x, gy: y, collected: false });
+        else if (ch === "S") enemies.push({ type: "stalker", gx: x, gy: y });
+        else if (ch === "C") enemies.push({ type: "crawler", gx: x, gy: y });
+      }
+    }
+
+    return { grid, cols: w, rows: h, exitTile, items, enemies, def };
+  }
+
   function generateLevelMap(levelIndex) {
+    if (HANDCRAFTED_LEVELS[levelIndex]) {
+      return parseHandcraftedLevel(levelIndex);
+    }
     const def = LEVEL_DEFS[levelIndex];
     const cols = def.cols;
     const rows = def.rows;
