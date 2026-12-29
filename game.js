@@ -339,8 +339,11 @@
 
   function moveWithCollision(entity, dx, dy) {
     const r = entity.radius;
-    // X axis
-    const nx = entity.x + dx;
+    const maxW = state.map.cols * TILE - r;
+    const maxH = state.map.rows * TILE - r;
+
+    // X axis (wall collision + arena boundaries)
+    const nx = Math.max(r, Math.min(maxW, entity.x + dx));
     if (
       !isWallAt(nx - r, entity.y - r) &&
       !isWallAt(nx + r, entity.y - r) &&
@@ -349,8 +352,9 @@
     ) {
       entity.x = nx;
     }
-    // Y axis
-    const ny = entity.y + dy;
+
+    // Y axis (wall collision + arena boundaries)
+    const ny = Math.max(r, Math.min(maxH, entity.y + dy));
     if (
       !isWallAt(entity.x - r, ny - r) &&
       !isWallAt(entity.x + r, ny - r) &&
