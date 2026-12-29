@@ -45,7 +45,22 @@
     <div id="screen-start" class="overlay home-screen">
       <div class="home-content">
         <h1 class="night-title" data-text="THE NIGHT IS WATCHING">THE NIGHT IS WATCHING</h1>
-        <button id="btn-start" class="start-game-btn">START GAME</button>
+        <div class="home-actions">
+          <button id="btn-start" class="start-game-btn">START GAME</button>
+          <button id="btn-quit" class="quit-game-btn">QUIT GAME</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Quit Confirmation -->
+    <div id="screen-quit-confirm" class="overlay hidden">
+      <div class="panel">
+        <h2>QUIT GAME</h2>
+        <p id="quit-confirm-text" class="lore">Are you sure you want to quit?</p>
+        <div id="quit-confirm-actions" class="btn-row">
+          <button id="btn-quit-yes" class="primary-btn">YES</button>
+          <button id="btn-quit-no" class="secondary-btn">NO</button>
+        </div>
       </div>
     </div>
 

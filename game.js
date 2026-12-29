@@ -19,6 +19,7 @@
 
   const screens = {
     start: document.getElementById("screen-start"),
+    quitConfirm: document.getElementById("screen-quit-confirm"),
     levelSelect: document.getElementById("screen-level-select"),
     level: document.getElementById("screen-level"),
     pause: document.getElementById("screen-pause"),
@@ -1269,6 +1270,22 @@
   document.getElementById("btn-start").addEventListener("click", () => {
     audio.init();
     showLevelSelect();
+  });
+
+  document.getElementById("btn-quit").addEventListener("click", () => {
+    hideAllScreens();
+    screens.quitConfirm.classList.remove("hidden");
+  });
+
+  document.getElementById("btn-quit-no").addEventListener("click", () => {
+    hideAllScreens();
+    screens.start.classList.remove("hidden");
+  });
+
+  document.getElementById("btn-quit-yes").addEventListener("click", () => {
+    window.close();
+    document.getElementById("quit-confirm-text").textContent = "Session ended. You may close this browser tab.";
+    document.getElementById("quit-confirm-actions").classList.add("hidden");
   });
 
   document.getElementById("btn-back-home").addEventListener("click", () => {
