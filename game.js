@@ -185,6 +185,51 @@
       "#....B....#........E#",
       "#####################",
     ],
+    3: [
+      "#####################",
+      "#P..#...K.....#....K#",
+      "#.#.#.#######.#.###.#",
+      "#.#...#.....#...#...#",
+      "#.###.#.###.###.#.###",
+      "#...#...#S..G...#...#",
+      "###.#####.#####.###.#",
+      "#..B..#...H...#..C..#",
+      "#.###.#.#####.#.###.#",
+      "#.#K..#...S...#..M..#",
+      "#.#.#####.###.#####.#",
+      "#.....B...G........E#",
+      "#####################",
+    ],
+    4: [
+      "#######################",
+      "#P....#...K.....#....K#",
+      "#.###.#.#######.#.###.#",
+      "#...#...#..C..#...#...#",
+      "###.###.#.###.###.#.###",
+      "#..B..G.#..H..#.G..M..#",
+      "#.#####.#####.#.#####.#",
+      "#..S..#...C...#..B....#",
+      "#.###.#.#####.#.#####.#",
+      "#.#K..#...B...#...M...#",
+      "#.#.#####.###.#######.#",
+      "#.......G............E#",
+      "#######################",
+    ],
+    5: [
+      "#######################",
+      "#P..#....K......#....K#",
+      "#.#.#.#########.#.###.#",
+      "#.#...#...C...#.#.....#",
+      "#.###.#.#####.#.###.###",
+      "#...G...#..H..#...G...#",
+      "###.#####.###.#####.###",
+      "#..C..#...W...#..B....#",
+      "#.###.#.#####.#.#####.#",
+      "#.#K..#...B...#...M...#",
+      "#.#.#####.###.#######.#",
+      "#.......G............E#",
+      "#######################",
+    ],
   };
 
   function parseHandcraftedLevel(levelIndex) {
@@ -195,6 +240,8 @@
     const grid = Array.from({ length: h }, () => Array(w).fill(1));
     const items = [];
     const enemies = [];
+    const gates = [];
+    const checkpoints = [];
     let exitTile = { x: w - 2, y: h - 2 };
 
     for (let y = 0; y < h; y++) {
@@ -207,10 +254,13 @@
         else if (ch === "M") items.push({ type: "medkit", gx: x, gy: y, collected: false });
         else if (ch === "S") enemies.push({ type: "stalker", gx: x, gy: y });
         else if (ch === "C") enemies.push({ type: "crawler", gx: x, gy: y });
+        else if (ch === "W") enemies.push({ type: "watcher", gx: x, gy: y });
+        else if (ch === "G") gates.push({ gx: x, gy: y, closed: false, timer: (x + y) % 5 });
+        else if (ch === "H") checkpoints.push({ gx: x, gy: y, activated: false });
       }
     }
 
-    return { grid, cols: w, rows: h, exitTile, items, enemies, def };
+    return { grid, cols: w, rows: h, exitTile, items, enemies, gates, checkpoints, def };
   }
 
   function generateLevelMap(levelIndex) {
@@ -319,7 +369,7 @@
       return { type: etype, gx: t.x, gy: t.y };
     });
 
-    return { grid, cols, rows, exitTile, items, enemies, def };
+    return { grid, cols, rows, exitTile, items, enemies, gates: [], checkpoints: [], def };
   }
 
   // =========================================================================
@@ -336,6 +386,9 @@
     player: null,
     enemies: [],
     items: [],
+    gates: [],
+    checkpoints: [],
+    activeCheckpoint: null,
     keysCollected: 0,
     keysTotal: 0,
     camera: { x: 0, y: 0 },
@@ -397,6 +450,14 @@
       y: (it.gy + 0.5) * TILE,
     }));
     state.enemies = generated.enemies.map((e) => createEnemy(e, index));
+    state.gates = (generated.gates || []).map((g) => ({ ...g }));
+    state.checkpoints = (generated.checkpoints || []).map((c) => ({ ...c }));
+    if (state.activeCheckpoint && state.activeCheckpoint.level === index) {
+      state.player.x = state.activeCheckpoint.x;
+      state.player.y = state.activeCheckpoint.y;
+    } else {
+      state.activeCheckpoint = null;
+    }
     state.keysCollected = 0;
     state.keysTotal = generated.def.keys;
     state.damageFlash = 0;
@@ -411,7 +472,8 @@
     const gx = Math.floor(px / TILE);
     const gy = Math.floor(py / TILE);
     if (gy < 0 || gy >= state.map.rows || gx < 0 || gx >= state.map.cols) return true;
-    return state.map.grid[gy][gx] === 1;
+    if (state.map.grid[gy][gx] === 1) return true;
+    return state.gates.some((g) => g.closed && g.gx === gx && g.gy === gy);
   }
 
   function moveWithCollision(entity, dx, dy) {
@@ -501,6 +563,24 @@
     const worldMouseX = state.mouse.x + state.camera.x;
     const worldMouseY = state.mouse.y + state.camera.y;
     p.angle = Math.atan2(worldMouseY - p.y, worldMouseX - p.x);
+
+    // Moving gates cycle (3s open, 2s closed)
+    for (const g of state.gates) {
+      g.timer = (g.timer + dt) % 5;
+      g.closed = g.timer >= 3;
+    }
+
+    // Checkpoints
+    for (const cp of state.checkpoints) {
+      if (cp.activated) continue;
+      const cx = (cp.gx + 0.5) * TILE;
+      const cy = (cp.gy + 0.5) * TILE;
+      if (Math.hypot(p.x - cx, p.y - cy) < p.radius + 16) {
+        cp.activated = true;
+        state.activeCheckpoint = { level: state.levelIndex, x: cx, y: cy };
+        audio.pickupItem();
+      }
+    }
 
     // Camera follow
     const mapW = state.map.cols * TILE;
@@ -636,6 +716,30 @@
           ctx.fillRect(px, py, TILE, TILE);
         }
       }
+    }
+
+    // Draw Moving Gates
+    for (const g of state.gates) {
+      const gx = g.gx * TILE;
+      const gy = g.gy * TILE;
+      ctx.fillStyle = g.closed ? "rgba(217, 56, 58, 0.72)" : "rgba(56, 184, 124, 0.16)";
+      ctx.fillRect(gx + 2, gy + 2, TILE - 4, TILE - 4);
+      ctx.strokeStyle = g.closed ? "#ff6b6b" : "#38b87c";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(gx + 2, gy + 2, TILE - 4, TILE - 4);
+    }
+
+    // Draw Checkpoints
+    for (const cp of state.checkpoints) {
+      const cx = (cp.gx + 0.5) * TILE;
+      const cy = (cp.gy + 0.5) * TILE;
+      ctx.strokeStyle = cp.activated ? "#38b87c" : "#60a5fa";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 12, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = cp.activated ? "rgba(56, 184, 124, 0.35)" : "rgba(96, 165, 250, 0.2)";
+      ctx.fill();
     }
 
     // Draw Exit Door
