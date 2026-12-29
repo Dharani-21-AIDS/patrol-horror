@@ -98,6 +98,18 @@
       setTimeout(() => this.playTone(660, 0.22, "triangle", 0.12, 880), 120);
     }
 
+    teleport() {
+      this.playTone(300, 0.18, "sine", 0.14, 920);
+    }
+
+    checkpoint() {
+      this.playTone(540, 0.12, "triangle", 0.12, 720);
+    }
+
+    gameOver() {
+      this.playTone(220, 0.35, "sawtooth", 0.18, 55);
+    }
+
     heartbeat(nowMs, intensity) {
       if (this.muted || !this.ctx || intensity <= 0) return;
       const interval = Math.max(320, 950 - intensity * 600);
@@ -767,7 +779,7 @@
       if (Math.hypot(p.x - cx, p.y - cy) < p.radius + 16) {
         cp.activated = true;
         state.activeCheckpoint = { level: state.levelIndex, x: cx, y: cy };
-        audio.pickupItem();
+        audio.checkpoint();
       }
     }
 
@@ -784,7 +796,7 @@
             p.x = (dest.gx + 0.5) * TILE;
             p.y = (dest.gy + 0.5) * TILE;
             p.teleportCooldown = 1.0;
-            audio.pickupKeycard();
+            audio.teleport();
           }
           break;
         }
@@ -1029,25 +1041,27 @@
     ctx.textAlign = "center";
     ctx.fillText(exitUnlocked ? "EXIT" : "LOCKED", exitX + TILE / 2, exitY + TILE / 2 + 4);
 
-    // Draw Items
+    // Draw Items (with smooth bobbing animation)
+    const pulse = Math.sin(performance.now() * 0.006);
     for (const item of state.items) {
       if (item.collected) continue;
+      const iy = item.y + pulse * 2.5;
       if (item.type === "keycard") {
         ctx.fillStyle = "#f59e0b";
-        ctx.fillRect(item.x - 8, item.y - 6, 16, 12);
+        ctx.fillRect(item.x - 8, iy - 6, 16, 12);
         ctx.fillStyle = "#fff";
-        ctx.fillRect(item.x - 5, item.y - 2, 5, 3);
+        ctx.fillRect(item.x - 5, iy - 2, 5, 3);
       } else if (item.type === "battery") {
         ctx.fillStyle = "#38bdf8";
-        ctx.fillRect(item.x - 6, item.y - 8, 12, 16);
+        ctx.fillRect(item.x - 6, iy - 8, 12, 16);
         ctx.fillStyle = "#e0f2fe";
-        ctx.fillRect(item.x - 3, item.y - 11, 6, 3);
+        ctx.fillRect(item.x - 3, iy - 11, 6, 3);
       } else if (item.type === "medkit") {
         ctx.fillStyle = "#ef4444";
-        ctx.fillRect(item.x - 8, item.y - 8, 16, 16);
+        ctx.fillRect(item.x - 8, iy - 8, 16, 16);
         ctx.fillStyle = "#fff";
-        ctx.fillRect(item.x - 2, item.y - 5, 4, 10);
-        ctx.fillRect(item.x - 5, item.y - 2, 10, 4);
+        ctx.fillRect(item.x - 2, iy - 5, 4, 10);
+        ctx.fillRect(item.x - 5, iy - 2, 10, 4);
       }
     }
 
@@ -1082,30 +1096,7 @@
 
     ctx.restore();
 
-    // Darkness & Flashlight Overlay
-    const screenPx = p.x - cam.x;
-    const screenPy = p.y - cam.y;
-
-    ctx.save();
-    ctx.fillStyle = "rgba(3, 4, 7, 0.94)";
-    ctx.beginPath();
-    ctx.rect(0, 0, canvas.width, canvas.height);
-
-    // Cut out small ambient aura around player
-    ctx.moveTo(screenPx, screenPy);
-    ctx.arc(screenPx, screenPy, 68, 0, Math.PI * 2, true);
-
-    // Cut out flashlight cone if ON
-    if (p.flashlightOn && p.battery > 0) {
-      const coneLen = 300;
-      const coneSpread = 0.44;
-      ctx.moveTo(screenPx, screenPy);
-      ctx.arc(screenPx, screenPy, coneLen, p.angle - coneSpread, p.angle + coneSpread, false);
-      ctx.lineTo(screenPx, screenPy);
-    }
-
-    ctx.fill("evenodd");
-    ctx.restore();
+    // Arena is kept fully bright (no darkness or flashlight overlay)
 
     // Damage red vignette
     if (state.damageFlash > 0) {
@@ -1170,6 +1161,7 @@
   function showGameOver(reason) {
     state.mode = "gameover";
     state.totalDeaths += 1;
+    audio.gameOver();
     gameoverReason.textContent = reason;
     hideAllScreens();
     screens.gameover.classList.remove("hidden");
